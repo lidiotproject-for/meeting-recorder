@@ -84,14 +84,18 @@ try {
   assert.equal(fs.readFileSync(await dl.path()).subarray(0, 5).toString(), '%PDF-');
   if (outDir) await dl.saveAs(`${outDir}/minutes.pdf`);
 
-  // 한도 초과로 실패하면 녹음을 다시 보내지 않고 이어서 한다
+  // 한도에 걸리면 다른 무료 모델로 넘어가고, 모두 걸리면 녹음을 다시 보내지 않고 이어서 한다
   failNext = 1;
+  await record(page, '00:02');
+  await page.waitForFunction(() => document.querySelectorAll('#list .get').length === 2);
+
+  failNext = 2;
   await record(page, '00:02');
   await listHas(page, '사용 한도');
   await shot('failed');
   const before = sent.bytes;
   await page.click('#list button:text-is("다시 시도")');
-  await page.waitForFunction(() => document.querySelectorAll('#list .get').length === 2);
+  await page.waitForFunction(() => document.querySelectorAll('#list .get').length === 3);
   assert.equal(sent.bytes, before);
 
   // 녹음 중 앱이 강제로 꺼져도, 다시 열면 회의록까지 만든다
@@ -100,10 +104,10 @@ try {
   const second = watch(await ctx.newPage());
   await second.goto(url);
   await second.waitForSelector('#list li');
-  assert.equal(await second.locator('#list li').count(), 2, '다른 창이 진행 중인 녹음을 건드리지 않는다');
+  assert.equal(await second.locator('#list li').count(), 3, '다른 창이 진행 중인 녹음을 건드리지 않는다');
   await page.close();
   await second.reload();
-  await second.waitForFunction(() => document.querySelectorAll('#list .get').length === 3);
+  await second.waitForFunction(() => document.querySelectorAll('#list .get').length === 4);
 
   // 인터넷이 없으면 녹음만 하고, 연결되면 저절로 만든다
   await second.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
@@ -113,7 +117,7 @@ try {
   await record(second, '00:02');
   await listHas(second, '인터넷에 연결되면');
   await ctx.setOffline(false);
-  await second.waitForFunction(() => document.querySelectorAll('#list .get').length === 4);
+  await second.waitForFunction(() => document.querySelectorAll('#list .get').length === 5);
   assert.deepEqual(errors, []);
   console.log('e2e 통과: 연결, 녹음, 회의록, PDF, 재시도, 중단 복구, 오프라인');
 } finally { await browser.close(); server.close(); }

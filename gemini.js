@@ -2,7 +2,8 @@
 import { buildPrompt, MINUTES_SCHEMA, parseMinutes } from './lib.js';
 
 const HOST = 'https://generativelanguage.googleapis.com';
-const MODELS = ['gemini-3.8-flash', 'gemini-flash-latest']; // 앞 모델이 없어지면 다음 것을 쓴다
+// 앞 모델이 없어졌거나 무료 한도에 걸리면 다음 것을 쓴다
+const MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite'];
 const UPLOAD_CHUNK = 8 * 1024 * 1024;
 const POLL_MS = 2000;
 const POLL_LIMIT = 90;
@@ -15,7 +16,7 @@ async function toError(res) {
   const make = (message, extra) => Object.assign(new Error(message), { status: res.status, ...extra });
   console.warn('제미나이 오류', res.status, body?.error?.message);
   if (res.status === 401 || res.status === 403 || reasons.includes('API_KEY_INVALID')) return make('제미나이 연결 키가 맞지 않습니다', { badKey: true });
-  if (res.status === 429) return make('제미나이 사용 한도에 걸렸습니다. 잠시 뒤 다시 시도해 주세요');
+  if (res.status === 429) return make('무료 사용 한도에 걸렸습니다. 잠시 뒤나 내일 다시 시도해 주세요');
   if (res.status >= 500) return make('제미나이가 응답하지 않습니다. 잠시 뒤 다시 시도해 주세요');
   return make(`제미나이가 요청을 거절했습니다 (${res.status})`);
 }
@@ -121,7 +122,7 @@ export async function writeMinutes(key, meeting, remote) {
       });
       return parseMinutes(await readStream(res.body));
     } catch (err) {
-      if (err.status !== 404 || i === MODELS.length - 1) throw err;
+      if (![404, 429].includes(err.status) || i === MODELS.length - 1) throw err;
     }
   }
 }
