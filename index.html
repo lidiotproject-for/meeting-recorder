@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="회의 녹음">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -16,7 +16,19 @@
 <body>
 <header id="stage">
   <h1>회의 녹음</h1>
-  <div id="recorder" hidden>
+  <form id="name-form" autocomplete="off">
+    <fieldset id="kinds">
+      <legend class="hide">종류</legend>
+      <label><input type="radio" name="kind" value="상담" checked><span>상담</span></label>
+      <label><input type="radio" name="kind" value="회의"><span>회의</span></label>
+    </fieldset>
+    <div class="fields">
+      <p><label for="brand">브랜드</label><input id="brand" maxlength="40" placeholder="선택 입력" enterkeyhint="next"></p>
+      <p><label for="topic" id="topic-label">상담 내용</label><input id="topic" maxlength="60" placeholder="선택 입력" enterkeyhint="done"></p>
+    </div>
+    <p id="preview"></p>
+  </form>
+  <div id="recorder">
     <p id="timer" role="timer">00:00</p>
     <div id="meter" aria-hidden="true"><i></i></div>
     <p id="status" role="status">버튼을 누르면 녹음을 시작합니다</p>
@@ -29,35 +41,31 @@
 </header>
 
 <main>
+  <section id="handoff" hidden>
+    <h2>저장했습니다</h2>
+    <p id="saved-name"></p>
+    <ol>
+      <li id="step-save">아래 버튼으로 녹음 파일을 저장합니다.</li>
+      <li>제미나이 입력창을 길게 눌러 <b>붙여넣기</b> 합니다. 요약 요청 문구는 복사되어 있습니다.</li>
+      <li><b>+</b>를 눌러 방금 저장한 파일을 올리고 전송합니다.</li>
+    </ol>
+    <button id="save-file">파일 저장</button>
+    <a class="button primary" id="open-gemini" href="https://gemini.google.com/app" target="_blank" rel="noopener">문구 복사하고 제미나이 열기</a>
+    <p id="handoff-message" role="status"></p>
+  </section>
+
   <section id="install" hidden>
     <h2>휴대폰에 설치하기</h2>
     <p id="install-text"></p>
     <button id="install-button" class="primary" hidden>앱 설치</button>
   </section>
 
-  <section id="connect" hidden>
-    <h2>제미나이 연결 (처음 한 번)</h2>
-    <ol>
-      <li>아래 버튼을 눌러 구글 계정으로 로그인합니다.</li>
-      <li><b>API 키 만들기</b>(Create API key)를 누르고 키를 복사합니다.</li>
-      <li>이 화면으로 돌아와 붙여넣고 <b>연결</b>을 누릅니다.</li>
-    </ol>
-    <a class="button" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">구글 로그인하고 키 받기</a>
-    <form id="key-form">
-      <label for="key">연결 키</label>
-      <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="여기에 붙여넣기" required>
-      <button class="primary" id="key-save">연결</button>
-      <p id="key-message" role="status"></p>
-    </form>
-    <p class="note">키는 이 휴대폰에만 저장되고 구글에만 보냅니다. 구글에 결제 수단을 등록하지 않으면 무료로만 쓰입니다. 무료로 쓸 때는 회의 내용이 구글의 서비스 개선에 쓰일 수 있으니 민감한 회의는 피하세요.</p>
-  </section>
-
   <section id="results">
-    <h2>회의록</h2>
-    <p id="empty">녹음을 끝내면 회의록 PDF가 여기에 생깁니다.</p>
+    <h2>녹음 파일</h2>
+    <p id="empty">녹음을 끝내면 파일이 여기에 남습니다.</p>
     <ul id="list"></ul>
+    <p class="note">녹음은 이 휴대폰에만 저장됩니다. 제미나이에는 직접 올린 파일만 전달됩니다.</p>
   </section>
-  <p class="note" id="foot" hidden>녹음은 회의록을 만들 때 구글 제미나이로 전송됩니다. 녹음 원본은 PDF가 만들어지고 30일 뒤 이 휴대폰에서 지워지고, PDF는 계속 남습니다. <button id="change-key" class="link">연결 키 바꾸기</button></p>
 </main>
 
 <button id="blackout" hidden><span id="blackout-time"></span><span>녹음 중 · 화면을 누르면 돌아갑니다</span></button>

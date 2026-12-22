@@ -58,10 +58,3 @@ export const deleteMeeting = (id) =>
     tx.objectStore('meetings').delete(id);
     clearChunks(tx, id);
   });
-
-// PDF는 남기고 녹음 원본만 지운다
-export const dropAudio = (meeting) =>
-  run(['meetings', 'chunks'], 'readwrite', (tx) => {
-    tx.objectStore('meetings').put({ ...meeting, audioDropped: true });
-    clearChunks(tx, meeting.id);
-  });

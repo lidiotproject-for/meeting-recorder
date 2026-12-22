@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { buildPrompt, fileName, formatDuration, parseMinutes } from '../lib.js';
-import { readStream } from '../gemini.js';
-import { wrap } from '../pdf.js';
+import { buildPrompt, fileName, formatDuration, makeTitle } from '../lib.js';
 import '../resampler.js';
 
 const meeting = { title: '주간/회의: 1', startedAt: new Date(2026, 0, 5, 9, 3).getTime(), seconds: 3725 };
@@ -20,13 +17,29 @@ test('formats durations with hours only when needed', () => {
   assert.equal(formatDuration(65.9), '01:05');
   assert.equal(formatDuration(3725), '1:02:05');
 });
-test('removes characters that phones reject in file names', () => {
-  assert.equal(fileName(meeting, 'mp3'), '2026-01-05 주간 회의 1.mp3');
-  assert.match(fileName({ ...meeting, title: '///' }, 'mp3'), /회의\.mp3$/);
+const at = meeting.startedAt;
+test('names files from brand, topic and date with the kind as fallback', () => {
+  const name = (kind, brand, topic) => makeTitle({ kind, brand, topic }, at);
+  assert.equal(name('상담', '나이키', '입점 문의'), '나이키_입점 문의_2026-01-05');
+  assert.equal(name('상담', '나이키', ''), '나이키_상담_2026-01-05');
+  assert.equal(name('회의', '나이키', ''), '나이키_회의_2026-01-05');
+  assert.equal(name('상담', '', ''), '상담_2026-01-05');
+  assert.equal(name('회의', ' ', '주간'), '주간_2026-01-05');
 });
-test('prompt carries the meeting details', () => {
-  const p = buildPrompt(meeting);
-  for (const s of ['2026-01-05 09:03', '1:02:05', '추측']) assert.ok(p.includes(s));
+test('numbers repeated names and drops characters phones reject', () => {
+  const plain = { kind: '상담', brand: '', topic: '' };
+  assert.equal(makeTitle(plain, at, ['상담_2026-01-05', '상담_2026-01-05_2']), '상담_2026-01-05_3');
+  assert.equal(makeTitle({ kind: '상담', brand: 'A/B: ', topic: '..' }, at), 'A B_상담_2026-01-05');
+});
+test('keeps the date in names of recordings from older versions', () => {
+  assert.equal(fileName(meeting, 'mp3'), '2026-01-05 주간 회의 1.mp3');
+  assert.equal(fileName({ ...meeting, kind: '회의', title: '회의_2026-01-05' }, 'pdf'), '회의_2026-01-05.pdf');
+});
+test('prompt follows the kind and skips empty fields', () => {
+  const p = buildPrompt({ ...meeting, kind: '상담', brand: '나이키', topic: '', title: '나이키_상담_2026-01-05' });
+  for (const t of ['상담 녹음', '나이키_상담_2026-01-05.pdf', '브랜드: 나이키', '고객의 요청', '1:02:05', '추측']) assert.ok(p.includes(t), t);
+  assert.ok(!p.includes('상담 내용:'));
+  assert.ok(buildPrompt({ ...meeting, kind: '회의', brand: '', topic: '' }).includes('안건별'));
 });
 for (const from of [44100, 48000]) {
   test(`resamples ${from}Hz without gaps at block edges and removes aliases`, () => {
@@ -35,38 +48,5 @@ for (const from of [44100, 48000]) {
     assert.ok(Math.abs(speech.length - 32000) < 40);
     assert.ok(speech.slice(200, 31000).every((v, i) => Math.abs(v - ref[i + 200]) < 0.03));
     assert.ok(rms(resampleInBlocks(tone(11000, from, from), from, 16000).slice(200)) < 0.01);
-  });
-}
-
-const streamOf = (...chunks) => new ReadableStream({ start(c) { chunks.forEach((t) => c.enqueue(new TextEncoder().encode(t))); c.close(); } });
-const event = (part, finishReason) => `data: ${JSON.stringify({ candidates: [{ content: { parts: [part] }, finishReason }] })}\r\n\r\n`;
-
-test('joins answer text across broken chunks and skips thoughts', async () => {
-  const all = event({ text: '생각', thought: true }) + event({ text: '{"a":' }) + event({ text: '1}' }, 'STOP');
-  assert.equal(await readStream(streamOf(all.slice(0, 40), all.slice(40, 130), all.slice(130))), '{"a":1}');
-});
-test('rejects an answer that stopped early', async () => {
-  await assert.rejects(readStream(streamOf(event({ text: '{' }, 'MAX_TOKENS'))), /MAX_TOKENS/);
-  await assert.rejects(readStream(streamOf(event({ text: '{' }))), /연결 끊김/);
-});
-test('repairs missing fields and reports silence as permanent', () => {
-  const m = parseMinutes('{"summary":["요약"],"todos":[{"task":"일"},{"owner":"가"}],"topics":null}');
-  assert.deepEqual(m.todos, [{ task: '일', owner: '미정', due: '미정' }]);
-  assert.deepEqual(m.topics, []);
-  assert.throws(() => parseMinutes('{"hasSpeech":false}'), (e) => e.permanent === true);
-  assert.throws(() => parseMinutes('oops'), /형식/);
-});
-test('wraps at words and splits only over-long words', () => {
-  assert.deepEqual(wrap('가나 다라 마바사아자', 5, (s) => s.length), ['가나 다라', '마바사아자']);
-  assert.deepEqual(wrap('abcdefgh', 3, (s) => s.length), ['abc', 'def', 'gh']);
-});
-for (const weight of ['Medium', 'SemiBold']) {
-  test(`${weight} PDF font keeps glyphs aligned so subsetting does not drop letters`, () => {
-    const font = fs.readFileSync(new URL(`../fonts/MinutesSans-${weight}.ttf`, import.meta.url));
-    const table = (tag) => { for (let p = 12; ; p += 16) if (font.toString('latin1', p, p + 4) === tag) return [font.readUInt32BE(p + 8), font.readUInt32BE(p + 12)]; };
-    const long = font.readInt16BE(table('head')[0] + 50) === 1;
-    const [at, size] = table('loca');
-    assert.ok(size > 10000);
-    if (long) for (let p = at; p < at + size; p += 4) assert.equal(font.readUInt32BE(p) % 4, 0);
   });
 }

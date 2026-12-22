@@ -1,4 +1,4 @@
-// 가짜 마이크와 가짜 제미나이로 연결 -> 녹음 -> PDF -> 실패/복구/오프라인을 실제 브라우저에서 확인한다
+// 가짜 마이크로 이름 입력 -> 녹음 -> 저장 -> 제미나이 열기 -> 복구/오프라인을 실제 브라우저에서 확인한다
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -15,109 +15,77 @@ const server = http.createServer((q, s) => {
 }).listen(0);
 const url = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({ env: { ...process.env, LC_ALL: 'C.UTF-8' }, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'] });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone', 'clipboard-read', 'clipboard-write'] });
 ctx.setDefaultTimeout(20000);
 
-const KEY = 'test-key-1234567890-abcdef';
-const minutes = {
-  hasSpeech: true, title: '매장 운영 개선 회의', summary: ['신규 매장 오픈 일정을 1월 15일로 확정했습니다. (02:10)', '청소 용역 단가는 월 3,200,000원으로 협의합니다. (14:32)'],
-  attendees: ['김민수', '화자2', '화자3'], decisions: ['오픈일은 1월 15일로 한다.', '홍보물은 기존 디자인을 수정해 쓴다.'],
-  todos: [{ task: '용역 계약서 초안을 작성해 법무 검토를 요청하고 결과를 전체에 공유', owner: '김민수', due: '12월 28일' }, { task: '간판 견적 비교', owner: '미정', due: '미정' }],
-  topics: Array.from({ length: 9 }, (_, i) => ({ title: `안건 ${i + 1}. 인력 배치와 교대 근무`, points: ['주말 근무 인원을 두 명에서 세 명으로 늘리자는 의견이 있었습니다. 비용 부담이 커서 한 달 동안 시범 운영한 뒤 다시 정하기로 했습니다. (21:05)', 'POS 장비 교체는 2027년 상반기에 검토합니다. 😀'] })),
-  open: ['주차장 임대 조건은 다음 회의에서 다시 논의합니다.'],
-};
-const sent = { bytes: 0, generate: [], deleted: 0 };
-let failNext = 0;
-await ctx.route('https://generativelanguage.googleapis.com/**', async (route) => {
-  const req = route.request();
-  const h = req.headers();
-  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': 'x-goog-upload-url,x-goog-upload-status' };
-  const reply = (status, body, extra = {}) => route.fulfill({ status, headers: { ...cors, 'content-type': 'application/json', ...extra }, body: typeof body === 'string' ? body : JSON.stringify(body) });
-  const u = new URL(req.url());
-  if (req.method() === 'OPTIONS') return reply(200, {});
-  if (u.searchParams.has('upload_id')) {
-    sent.bytes += req.postDataBuffer().length;
-    return reply(200, { file: { name: 'files/abc', uri: 'https://generativelanguage.googleapis.com/v1beta/files/abc' } });
-  }
-  if (h['x-goog-api-key'] !== KEY) return reply(400, { error: { message: 'bad', details: [{ reason: 'API_KEY_INVALID' }] } });
-  if (u.pathname === '/upload/v1beta/files') return reply(200, {}, { 'x-goog-upload-url': `${u.origin}/upload/v1beta/files?upload_id=1` });
-  if (u.pathname.includes(':streamGenerateContent')) {
-    if (u.pathname.includes('gemini-3.8-flash')) return reply(404, { error: { message: 'model gone' } });
-    if (failNext-- > 0) return reply(429, { error: { message: 'quota' } });
-    sent.generate.push(req.postDataJSON());
-    const text = JSON.stringify(minutes);
-    const ev = (t, f) => `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: t }] }, finishReason: f }] })}\r\n\r\n`;
-    return reply(200, ev(text.slice(0, 99)) + ev(text.slice(99), 'STOP'), { 'content-type': 'text/event-stream' });
-  }
-  if (req.method() === 'DELETE') { sent.deleted++; return reply(200, {}); }
-  if (u.pathname.startsWith('/v1beta/files/')) return reply(200, { state: 'ACTIVE' });
-  return reply(200, { models: [] });
-});
-
+const today = new Date().toLocaleDateString('sv');
 const errors = [];
+const opened = [];
+await ctx.route('https://gemini.google.com/**', (r) => { opened.push(r.request().url()); return r.fulfill({ contentType: 'text/html', body: 'gemini' }); });
 const watch = (p) => { p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text())); return p; };
 const page = watch(await ctx.newPage());
-const shot = (n) => outDir && page.screenshot({ path: `${outDir}/${n}.png`, fullPage: true });
+const shot = (n) => outDir && page.screenshot({ path: `${outDir}/${n}.png` });
 const timerIs = (p, t) => p.waitForFunction((v) => document.querySelector('#timer').textContent === v, t);
-const listHas = (p, t) => p.waitForFunction((v) => document.querySelector('#list').textContent.includes(v), t);
-const record = async (p, until) => { await p.click('#record'); await timerIs(p, until); await p.click('#record'); };
+const count = (p, n) => p.waitForFunction((v) => document.querySelectorAll('#list li').length === v, n);
+const preview = () => page.textContent('#preview');
 try {
   await page.goto(url);
-  assert.ok(await page.isHidden('#record'), '연결 전에는 녹음 버튼이 없다');
-  await page.fill('#key', 'wrong-key-1234567890-abc');
-  await page.click('#key-save');
-  await page.waitForFunction(() => document.querySelector('#key-message').textContent.includes('맞지 않습니다'));
-  await shot('connect');
-  await page.fill('#key', KEY);
-  await page.click('#key-save');
-  await page.waitForSelector('#record');
-  assert.ok(await page.isHidden('#connect'));
+  assert.equal(await preview(), `상담_${today}.mp3`);
+  await page.click('#kinds label:has-text("회의")');
+  assert.equal(await preview(), `회의_${today}.mp3`);
+  assert.equal(await page.textContent('#topic-label'), '회의 내용');
+  await page.click('#kinds label:has-text("상담")');
+  await page.fill('#brand', '나이키');
+  assert.equal(await preview(), `나이키_상담_${today}.mp3`);
+  await shot('v4-home');
 
-  await record(page, '00:03');
-  await page.waitForSelector('#list .get');
-  await shot('done');
-  assert.ok(sent.bytes > 10000);
-  assert.equal(sent.deleted, 1, '구글에 올린 임시 파일을 지운다');
-  assert.equal(sent.generate[0].contents[0].parts[0].fileData.mimeType, 'audio/mpeg');
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#list .get')]);
-  assert.match(dl.suggestedFilename(), /매장 운영 개선 회의\.pdf$/);
-  assert.equal(fs.readFileSync(await dl.path()).subarray(0, 5).toString(), '%PDF-');
-  if (outDir) await dl.saveAs(`${outDir}/minutes.pdf`);
+  await page.click('#record');
+  await timerIs(page, '00:02');
+  await page.fill('#topic', '입점 문의'); // 녹음 중에 적어도 반영된다
+  await timerIs(page, '00:04');
+  await shot('v4-recording');
+  const [dl, gemini] = await Promise.all([page.waitForEvent('download'), ctx.waitForEvent('page'), page.click('#record')]);
+  assert.equal(dl.suggestedFilename(), `나이키_입점 문의_${today}.mp3`);
+  assert.ok(fs.statSync(await dl.path()).size > 10000);
+  await gemini.waitForLoadState();
+  assert.deepEqual(opened, ['https://gemini.google.com/app']);
+  await gemini.close();
+  await page.bringToFront();
+  const prompt = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(prompt.includes(`나이키_입점 문의_${today}.pdf`) && prompt.includes('브랜드: 나이키'));
+  assert.equal(await page.inputValue('#brand'), '', '다음 녹음을 위해 칸을 비운다');
+  await shot('v4-done');
+  await count(page, 1);
 
-  // 한도에 걸리면 다른 무료 모델로 넘어가고, 모두 걸리면 녹음을 다시 보내지 않고 이어서 한다
-  failNext = 1;
-  await record(page, '00:02');
-  await page.waitForFunction(() => document.querySelectorAll('#list .get').length === 2);
+  // 목록에서 다시 열기
+  await page.reload();
+  await page.click('#list .get');
+  const [again] = await Promise.all([page.waitForEvent('download'), page.click('#save-file')]);
+  assert.equal(again.suggestedFilename(), dl.suggestedFilename());
 
-  failNext = 2;
-  await record(page, '00:02');
-  await listHas(page, '사용 한도');
-  await shot('failed');
-  const before = sent.bytes;
-  await page.click('#list button:text-is("다시 시도")');
-  await page.waitForFunction(() => document.querySelectorAll('#list .get').length === 3);
-  assert.equal(sent.bytes, before);
-
-  // 녹음 중 앱이 강제로 꺼져도, 다시 열면 회의록까지 만든다
+  // 녹음 중 앱이 강제로 꺼진 경우
   await page.click('#record');
   await timerIs(page, '00:05');
   const second = watch(await ctx.newPage());
   await second.goto(url);
   await second.waitForSelector('#list li');
-  assert.equal(await second.locator('#list li').count(), 3, '다른 창이 진행 중인 녹음을 건드리지 않는다');
+  await count(second, 1);
   await page.close();
   await second.reload();
-  await second.waitForFunction(() => document.querySelectorAll('#list .get').length === 4);
+  await second.waitForFunction(() => document.querySelector('#list').textContent.includes('중단됨'));
+  await second.click('#list li:first-child .plain');
+  await second.click('#list li:first-child .plain');
+  await count(second, 1);
 
-  // 인터넷이 없으면 녹음만 하고, 연결되면 저절로 만든다
+  // 인터넷이 없어도 녹음하고 저장한다
   await second.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
   await ctx.setOffline(true);
   server.close(); server.closeAllConnections();
   await second.reload();
-  await record(second, '00:02');
-  await listHas(second, '인터넷에 연결되면');
-  await ctx.setOffline(false);
-  await second.waitForFunction(() => document.querySelectorAll('#list .get').length === 5);
+  await second.click('#record');
+  await timerIs(second, '00:02');
+  const [offline] = await Promise.all([second.waitForEvent('download'), second.click('#record')]);
+  assert.equal(offline.suggestedFilename(), `상담_${today}.mp3`);
   assert.deepEqual(errors, []);
-  console.log('e2e 통과: 연결, 녹음, 회의록, PDF, 재시도, 중단 복구, 오프라인');
+  console.log('e2e 통과: 이름, 녹음, 저장, 문구 복사, 제미나이 열기, 중단 복구, 삭제, 오프라인');
 } finally { await browser.close(); server.close(); }
