@@ -1,5 +1,5 @@
 // 인터넷이 없어도 녹음할 수 있게 앱 파일을 보관한다. 연결되어 있으면 항상 최신 파일을 쓴다.
-const CACHE = 'meeting-recorder-v4';
+const CACHE = 'meeting-recorder-v5';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'lib.js', 'db.js', 'recorder.js', 'pcm-worklet.js', 'encoder-worker.js',
   'resampler.js', 'vendor/lame.min.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png',
   'fonts/Pretendard-Medium.subset.woff2', 'fonts/Pretendard-SemiBold.subset.woff2'];

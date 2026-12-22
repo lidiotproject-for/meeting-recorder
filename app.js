@@ -7,6 +7,8 @@ const LOCK = 'meeting-recording';
 const KIND_KEY = 'recording-kind';
 const OPEN_DELAY = 1200; // 파일 저장이 시작된 뒤 제미나이로 넘어간다
 const ios = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const computer = !ios && !/Android|Mobile/.test(navigator.userAgent);
+const mac = computer && /Mac/.test(navigator.userAgent);
 
 /* ---------- 파일 이름 ---------- */
 const readName = () => ({
@@ -43,7 +45,7 @@ function drawControls() {
   const on = Boolean(live);
   $('stage').classList.toggle('on', on);
   $('record').setAttribute('aria-label', on ? '녹음 끝내기' : '녹음 시작');
-  $('dim').hidden = !on;
+  $('dim').hidden = !on || computer;
   $('resume').hidden = !live?.paused;
   if (!on) { $('blackout').hidden = true; $('meter').firstElementChild.style.transform = ''; }
 }
@@ -51,7 +53,8 @@ function drawControls() {
 const runningText = () =>
   live.seconds >= WARN_SECONDS
     ? '곧 3시간입니다. 제미나이 한도를 넘지 않게 끝내고 새로 녹음하세요'
-    : '녹음 중 · 화면을 끄거나 다른 앱으로 가면 끊길 수 있습니다';
+    : computer ? '녹음 중 · 컴퓨터가 잠자기로 들어가거나 이 창을 닫으면 끊깁니다'
+      : '녹음 중 · 화면을 끄거나 다른 앱으로 가면 끊길 수 있습니다';
 
 async function keepScreenOn() {
   if (!live || document.visibilityState !== 'visible' || !navigator.wakeLock) return;
@@ -146,7 +149,7 @@ async function nameNow(meeting) {
 }
 
 function startErrorMessage(err) {
-  if (err.name === 'NotAllowedError') return '마이크 권한이 꺼져 있습니다. 휴대폰 설정에서 이 앱(브라우저)의 마이크를 허용해 주세요';
+  if (err.name === 'NotAllowedError') return '마이크 권한이 꺼져 있습니다. ' + (computer ? '주소창 옆 아이콘이나 컴퓨터의 개인정보 설정에서 마이크를 허용해 주세요' : '휴대폰 설정에서 이 앱(브라우저)의 마이크를 허용해 주세요');
   if (err.name === 'NotFoundError') return '마이크를 찾을 수 없습니다';
   if (err.name === 'NotReadableError') return '다른 앱이 마이크를 쓰고 있습니다. 통화나 녹음 앱을 끄고 다시 눌러 주세요';
   return `녹음을 시작하지 못했습니다: ${err.message}`;
@@ -184,6 +187,30 @@ async function saveFile(file) {
   return true;
 }
 
+// 컴퓨터용 도우미(확장 프로그램)가 있으면 제미나이에 올리고 전송하는 일까지 맡긴다
+const hasHelper = () => Boolean(document.documentElement.dataset.geminiHelper);
+const HELPER_LIMIT = 60000;
+
+function sendToHelper({ meeting, file }) {
+  return new Promise((resolve, reject) => {
+    const done = (error) => {
+      clearTimeout(timer);
+      window.removeEventListener('message', listen);
+      if (error) reject(new Error(error)); else resolve();
+    };
+    const listen = (e) => { if (e.source === window && e.data?.type === 'gemini-helper:result') done(e.data.error); };
+    const timer = setTimeout(() => done('도우미가 응답하지 않습니다'), HELPER_LIMIT);
+    window.addEventListener('message', listen);
+    window.postMessage({ type: 'gemini-helper:send', file, prompt: buildPrompt(meeting) }, location.origin);
+  });
+}
+
+async function automate() {
+  say('제미나이로 보내는 중입니다');
+  try { await sendToHelper(handed); say('새로 열린 제미나이 창에서 자동으로 진행합니다'); }
+  catch (err) { console.warn('도우미 실패', err); $('handoff').querySelector('ol').hidden = false; say('자동으로 보내지 못했습니다. 위 순서대로 직접 올려 주세요. 앱을 새로고침하면 다시 될 수 있습니다'); }
+}
+
 async function handOff(meeting, automatic) {
   const file = await audioFile(meeting);
   if (!file.size) return;
@@ -192,18 +219,24 @@ async function handOff(meeting, automatic) {
   $('step-save').textContent = ios ? '파일 저장을 누르고 ‘파일에 저장’을 고릅니다.' : '녹음 파일은 다운로드 폴더에 저장됩니다.';
   $('save-file').textContent = ios ? '파일 저장' : '파일 다시 저장';
   say('');
+  $('handoff').querySelector('ol').hidden = hasHelper();
+  $('open-gemini').textContent = hasHelper() ? '제미나이로 자동 요약하기' : '문구 복사하고 제미나이 열기';
   $('handoff').hidden = false;
   $('handoff').scrollIntoView({ block: 'start' });
   if (!automatic) return;
   const copied = await copyPrompt(meeting);
   const saved = await saveFile(file);
   if (!copied) say('아래 버튼을 눌러야 요청 문구가 복사됩니다');
+  if (hasHelper()) return void automate();
   // 아이폰은 자동으로 여는 것을 막으므로 버튼으로 연다
   if (saved && copied && !ios) setTimeout(() => window.open($('open-gemini').href, '_blank', 'noopener'), OPEN_DELAY);
 }
 
 $('save-file').onclick = async () => { if (await saveFile(handed.file)) say('저장한 파일을 제미나이에 올려 주세요'); };
-$('open-gemini').onclick = async () => { say((await copyPrompt(handed.meeting)) ? '문구를 복사했습니다. 입력창에 붙여넣으세요' : '문구를 복사하지 못했습니다'); };
+$('open-gemini').onclick = async (e) => {
+  if (hasHelper()) { e.preventDefault(); await copyPrompt(handed.meeting); await automate(); return; }
+  say((await copyPrompt(handed.meeting)) ? '문구를 복사했습니다. 입력창에 붙여넣으세요' : '문구를 복사하지 못했습니다');
+};
 
 /* ---------- 목록 ---------- */
 function row(m) {
@@ -250,7 +283,11 @@ async function recoverInterrupted() {
 const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 if (!installed) {
   $('install').hidden = false;
-  $('install-text').textContent = ios
+  if (computer) $('install-title').textContent = '컴퓨터에 설치하기';
+  const safari = mac && !/Chrome|Firefox/.test(navigator.userAgent);
+  $('install-text').textContent = safari ? 'Safari 메뉴에서 파일 → ‘Dock에 추가’를 누르세요.'
+    : computer ? 'Chrome이나 Edge 주소창 오른쪽의 설치 아이콘을 누르세요. 아래에 버튼이 보이면 그 버튼을 눌러도 됩니다.'
+    : ios
     ? 'Safari에서 공유 버튼 → ‘홈 화면에 추가’를 누르세요. 그다음 홈 화면의 아이콘으로 열어 주세요.'
     : 'Chrome 메뉴(⋮) → ‘홈 화면에 추가’ 또는 ‘앱 설치’를 누르세요.';
 }
@@ -265,5 +302,7 @@ navigator.serviceWorker?.register('sw.js').catch((err) => console.error('오프�
 localStorage.removeItem('gemini-key'); // 이전 버전이 저장한 키는 더 이상 쓰지 않으므로 지운다
 const lastKind = localStorage.getItem(KIND_KEY);
 if (KINDS.includes(lastKind)) document.querySelector(`[name=kind][value="${lastKind}"]`).checked = true;
+$('helper').hidden = !computer || hasHelper();
+if (computer) $('paste-how').textContent = `입력창을 누르고 ${mac ? '⌘V' : 'Ctrl+V'}로`;
 drawName();
 recoverInterrupted().then(drawList).catch((err) => { console.error(err); setStatus('저장된 녹음을 불러오지 못했습니다'); });

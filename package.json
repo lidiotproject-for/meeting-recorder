@@ -1,1 +1,1 @@
-{"name":"meeting-recorder","private":true,"type":"module","scripts":{"test":"node --test tests/unit.test.js && node tests/e2e.mjs"}}
+{"name":"meeting-recorder","private":true,"type":"module","scripts":{"pack":"python3 tools/pack.py","test":"node --test tests/unit.test.js && node tests/e2e.mjs && node tests/helper.mjs"}}

@@ -4,9 +4,14 @@
 
 - 앱 주소: https://lidiotproject-for.github.io/meeting-recorder/
 - 안드로이드: Chrome으로 열고 ‘앱 설치’
+- 컴퓨터: Chrome이나 Edge로 열고 주소창 오른쪽의 설치 아이콘 (Mac Safari는 파일 → ‘Dock에 추가’)
 - 아이폰: Safari로 열고 공유 → ‘홈 화면에 추가’
 
 녹음을 끝내면 파일이 저장되고, 요약 요청 문구가 복사된 채로 제미나이가 열립니다. 문구를 붙여넣고 파일을 올려 전송하세요. 녹음은 휴대폰 안에만 저장됩니다. 녹음 중에는 화면을 켜 두세요.
+
+## 컴퓨터 자동 요약
+
+`extension/`은 Chrome/Edge용 도우미입니다. 앱이 넘긴 녹음을 로그인된 제미나이 웹에 올리고 요약을 요청합니다. 도우미가 직접 연 탭에서만 동작하며, 제미나이 화면이 바뀌면 `extension/gemini.js`의 `SELECTORS`를 고쳐야 할 수 있습니다. 고친 뒤 `npm run pack`으로 `helper.zip`을 다시 만듭니다.
 
 ## 개발
 
