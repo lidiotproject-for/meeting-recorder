@@ -145,7 +145,7 @@ async function drawList() {
     const button = document.createElement('button');
     button.append(
       cell('b', m.title), cell('span', formatDuration(m.seconds)),
-      cell('span', formatDate(m.startedAt)), cell('span', m.minutes ? '회의록 있음' : '', 'done'),
+      cell('span', formatDate(m.startedAt)), cell('span', m.minutes ? '회의록' : '', 'done'),
     );
     button.onclick = () => openDetail(m.id);
     const li = document.createElement('li');
@@ -179,7 +179,7 @@ async function openDetail(id) {
   current = { meeting, blob, url: URL.createObjectURL(blob) };
   $('title').value = meeting.title;
   $('minutes').value = meeting.minutes;
-  $('meta').textContent = `${formatDate(meeting.startedAt)} · ${formatDuration(meeting.seconds)} · ${(blob.size / 1e6).toFixed(1)}MB`;
+  $('meta').textContent = `${formatDate(meeting.startedAt)} · ${formatDuration(meeting.seconds)} · ${Math.max(0.1, blob.size / 1e6).toFixed(1)}MB`;
   $('player').src = current.url;
   say('');
   $('share-minutes').disabled = !meeting.minutes;

@@ -13,3 +13,5 @@
 `npm test` (Node와 Playwright 필요)
 
 MP3 변환에 [lamejs](https://github.com/zhuker/lamejs) 1.2.1(LGPL)과 [LAME](https://lame.sourceforge.net)을 사용합니다. `vendor/LAMEJS-LICENSE` 참고.
+
+글꼴은 [Pretendard](https://github.com/orioncactus/pretendard)(SIL OFL 1.1)입니다. `fonts/PRETENDARD-LICENSE.txt` 참고.

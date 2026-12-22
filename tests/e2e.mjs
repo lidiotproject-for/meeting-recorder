@@ -54,7 +54,7 @@ try {
   if (outDir) await dl.saveAs(`${outDir}/sample.mp3`);
   await page.fill('#minutes', '결정: <b>진행</b>');
   await page.click('#close');
-  await page.waitForFunction(() => document.querySelector('#list').textContent.includes('회의록 있음'));
+  await page.waitForFunction(() => document.querySelector('#list').textContent.includes('회의록'));
 
   // 녹음 중 앱이 강제로 꺼진 경우
   await page.click('#record');
