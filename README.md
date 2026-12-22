@@ -11,7 +11,7 @@
 
 ## 컴퓨터 자동 요약
 
-`extension/`은 Chrome/Edge용 도우미입니다. 앱이 넘긴 녹음을 로그인된 제미나이 웹에 올리고 요약을 요청합니다. 도우미가 직접 연 탭에서만 동작하며, 제미나이 화면이 바뀌면 `extension/gemini.js`의 `SELECTORS`를 고쳐야 할 수 있습니다. 고친 뒤 `npm run pack`으로 `helper.zip`을 다시 만듭니다.
+`extension/`은 Chrome/Edge용 도우미입니다. 앱이 넘긴 녹음을 최소화된 창의 로그인된 제미나이 웹에 올리고 요약 PDF를 내려받습니다. 직접 해야 할 일이 생길 때만 창을 띄웁니다. 도우미가 직접 연 창에서만 동작하며, 제미나이 화면이 바뀌면 `extension/gemini.js`의 `SELECTORS`를 고쳐야 할 수 있습니다. 고친 뒤 `npm run pack`으로 `helper.zip`을 다시 만듭니다.
 
 ## 개발
 

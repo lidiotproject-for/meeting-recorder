@@ -188,7 +188,8 @@ async function saveFile(file) {
 }
 
 // 컴퓨터용 도우미(확장 프로그램)가 있으면 제미나이에 올리고 전송하는 일까지 맡긴다
-const hasHelper = () => Boolean(document.documentElement.dataset.geminiHelper);
+const HELPER_VERSION = '1.1.0'; // 이보다 낮은 도우미는 새로 받게 한다
+const hasHelper = () => (document.documentElement.dataset.geminiHelper ?? '').localeCompare(HELPER_VERSION, 'en', { numeric: true }) >= 0;
 const HELPER_LIMIT = 60000;
 
 function sendToHelper({ meeting, file }) {
@@ -205,10 +206,21 @@ function sendToHelper({ meeting, file }) {
   });
 }
 
+// 도우미가 보내는 진행 상황. 그 사이 다른 녹음을 열었으면 파일 이름을 함께 보여 준다.
+window.addEventListener('message', (e) => {
+  if (e.source !== window || e.data?.type !== 'gemini-helper:progress' || !handed) return;
+  const { name, state, text } = e.data;
+  const current = handed.file.name === name;
+  if (!current && state === 'working') return;
+  say(current ? text : `${name}: ${text}`);
+  // 직접 올려야 할 때만 녹음 파일을 다운로드 폴더에 꺼내 준다
+  if (current && state === 'failed') saveFile(handed.file);
+});
+
 async function automate() {
-  say('제미나이로 보내는 중입니다');
-  try { await sendToHelper(handed); say('새로 열린 제미나이 창에서 자동으로 진행합니다'); }
-  catch (err) { console.warn('도우미 실패', err); $('handoff').querySelector('ol').hidden = false; say('자동으로 보내지 못했습니다. 위 순서대로 직접 올려 주세요. 앱을 새로고침하면 다시 될 수 있습니다'); }
+  say('요약을 준비하는 중입니다');
+  try { await sendToHelper(handed); }
+  catch (err) { console.warn('도우미 실패', err); $('handoff').querySelector('ol').hidden = false; saveFile(handed.file); say('자동으로 보내지 못했습니다. 위 순서대로 직접 올려 주세요. 앱을 새로고침하면 다시 될 수 있습니다'); }
 }
 
 async function handOff(meeting, automatic) {
@@ -217,7 +229,7 @@ async function handOff(meeting, automatic) {
   handed = { meeting, file };
   $('saved-name').textContent = file.name;
   $('step-save').textContent = ios ? '파일 저장을 누르고 ‘파일에 저장’을 고릅니다.' : '녹음 파일은 다운로드 폴더에 저장됩니다.';
-  $('save-file').textContent = ios ? '파일 저장' : '파일 다시 저장';
+  $('save-file').textContent = ios ? '파일 저장' : hasHelper() ? '녹음 파일 저장' : '파일 다시 저장';
   say('');
   $('handoff').querySelector('ol').hidden = hasHelper();
   $('open-gemini').textContent = hasHelper() ? '제미나이로 자동 요약하기' : '문구 복사하고 제미나이 열기';
@@ -225,14 +237,14 @@ async function handOff(meeting, automatic) {
   $('handoff').scrollIntoView({ block: 'start' });
   if (!automatic) return;
   const copied = await copyPrompt(meeting);
+  if (hasHelper()) return void automate();
   const saved = await saveFile(file);
   if (!copied) say('아래 버튼을 눌러야 요청 문구가 복사됩니다');
-  if (hasHelper()) return void automate();
   // 아이폰은 자동으로 여는 것을 막으므로 버튼으로 연다
   if (saved && copied && !ios) setTimeout(() => window.open($('open-gemini').href, '_blank', 'noopener'), OPEN_DELAY);
 }
 
-$('save-file').onclick = async () => { if (await saveFile(handed.file)) say('저장한 파일을 제미나이에 올려 주세요'); };
+$('save-file').onclick = async () => { if (await saveFile(handed.file) && !hasHelper()) say('저장한 파일을 제미나이에 올려 주세요'); };
 $('open-gemini').onclick = async (e) => {
   if (hasHelper()) { e.preventDefault(); await copyPrompt(handed.meeting); await automate(); return; }
   say((await copyPrompt(handed.meeting)) ? '문구를 복사했습니다. 입력창에 붙여넣으세요' : '문구를 복사하지 못했습니다');

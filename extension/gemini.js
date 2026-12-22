@@ -1,4 +1,4 @@
-// 도우미가 연 제미나이 탭에서 녹음 파일과 요청 문구를 넣고 전송한다.
+// 도우미가 연 최소화된 제미나이 창에서 녹음 파일과 요청 문구를 넣어 전송하고 PDF를 받는다.
 // 제미나이 화면이 바뀌면 아래 SELECTORS만 고치면 된다. 확신이 없으면 전송하지 않고 멈춘다.
 const SELECTORS = {
   editor: 'rich-textarea [role="textbox"][contenteditable="true"], [role="textbox"][contenteditable="true"]',
@@ -10,7 +10,8 @@ const SELECTORS = {
   answer: 'model-response, [data-test-id="model-response"]',
 };
 const MINUTE = 60 * 1000;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const QUIET_LIMIT = 4 * MINUTE; // 답변이 이만큼 그대로인데 PDF가 없으면 끝난 것으로 본다
+const sleep = (ms) => ask({ type: 'wait', ms }).catch(() => new Promise((r) => setTimeout(r, ms)));
 const visible = (el) => Boolean(el?.getClientRects().length);
 const find = (selector, root = document) => [...root.querySelectorAll(selector)].find(visible);
 
@@ -29,6 +30,7 @@ async function ask(message) {
 
 let banner;
 function tell(text) {
+  ask({ type: 'progress', text }).catch(() => {});
   if (!banner) {
     banner = document.createElement('div');
     banner.id = 'meeting-helper';
@@ -123,7 +125,7 @@ const pdfButton = () => {
 };
 
 async function work(job) {
-  tell('녹음을 제미나이에 올리는 중입니다. 이 창을 그대로 두세요');
+  tell('녹음을 제미나이에 올리는 중입니다');
   if (!(await until(currentEditor, 5 * MINUTE))) throw new Error('제미나이 입력창을 찾지 못했습니다. 로그인되어 있는지 확인해 주세요');
   const file = await loadFile(job);
   await sleep(1500); // 화면이 다 준비되기 전에 넣은 파일은 버려질 수 있다
@@ -132,19 +134,36 @@ async function work(job) {
     throw new Error('파일을 자동으로 올리지 못했습니다. 다운로드 폴더의 파일을 직접 올리고 전송해 주세요');
   }
   if (!(await typePrompt(job.prompt))) throw new Error('요청 문구를 넣지 못했습니다. Ctrl+V로 붙여넣고 전송해 주세요');
-  tell('파일이 다 올라가면 자동으로 전송합니다');
+  tell('파일이 다 올라가기를 기다리는 중입니다');
   const button = await waitToSend();
   if (button === 'failed') throw new Error('제미나이가 파일을 받지 않았습니다. 로그인되어 있는지 확인하고 파일을 직접 올려 주세요');
   if (!button) throw new Error('파일이 다 올라가면 전송 버튼을 눌러 주세요');
-  await ask({ type: 'finish' }); // 새로고침해도 두 번 보내지 않도록 먼저 지운다
+  await ask({ type: 'sent' });
   const answers = document.querySelectorAll(SELECTORS.answer).length;
   button.click();
-  tell('요약을 요청했습니다. PDF가 나오면 자동으로 받습니다');
-  const ready = await until(() => document.querySelectorAll(SELECTORS.answer).length > answers && pdfButton(), 20 * MINUTE, 1000);
-  if (!ready) throw new Error('PDF 버튼을 찾지 못했습니다. 답변에 PDF가 있으면 직접 받고, 없으면 "PDF로 만들어 줘"라고 요청해 주세요');
+  tell('제미나이가 듣고 요약하는 중입니다. 몇 분 걸릴 수 있습니다');
+  if (!(await waitForPdf(answers))) throw new Error('PDF를 찾지 못했습니다. 답변에 PDF가 있으면 직접 받고, 없으면 "PDF 파일로 만들어 줘"라고 요청해 주세요');
+  tell('PDF를 내려받는 중입니다');
   await sleep(1500);
+  await ask({ type: 'expectPdf' });
   pdfButton()?.click();
-  tell('PDF를 받았습니다. 내려받기가 시작되지 않았다면 답변의 PDF를 직접 눌러 주세요');
+  const { saved } = await ask({ type: 'savedPdf' });
+  if (!saved) throw new Error('PDF가 자동으로 받아지지 않았습니다. 답변의 PDF를 직접 눌러 주세요');
+  await ask({ type: 'done' });
+}
+
+async function waitForPdf(answers) {
+  let text = '';
+  let changed = Date.now();
+  const result = await until(() => {
+    const all = document.querySelectorAll(SELECTORS.answer);
+    if (all.length <= answers) return null;
+    if (pdfButton()) return 'ready';
+    const now = [...all].at(-1).textContent;
+    if (now !== text) { text = now; changed = Date.now(); }
+    return Date.now() - changed > QUIET_LIMIT ? 'none' : null;
+  }, 25 * MINUTE, 1000);
+  return result === 'ready';
 }
 
 (async () => {
@@ -154,5 +173,8 @@ async function work(job) {
     if (!job) await sleep(700);
   }
   if (!job) return;
-  try { await work(job); } catch (err) { tell(err.message); }
+  try { await work(job); } catch (err) {
+    tell(err.message);
+    await ask({ type: 'stuck', text: err.message });
+  }
 })();

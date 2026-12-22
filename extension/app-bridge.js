@@ -24,7 +24,20 @@ async function send({ file, prompt }) {
     await ask({ type: 'part', id, index, data: await toBase64(file.slice(index * PART, (index + 1) * PART)) });
   }
   await ask({ type: 'commit', id });
+  watch(id);
 }
+
+// 도우미가 잠들지 않게 하면서, 제미나이가 시작됐는지도 확인한다
+function watch(id) {
+  const timer = setInterval(async () => {
+    const running = await ask({ type: 'check', id }).then((r) => r.running, () => false);
+    if (!running) clearInterval(timer);
+  }, 15000);
+}
+
+chrome.runtime.onMessage.addListener(({ type, name, state, text }) => {
+  if (type === 'progress') window.postMessage({ type: 'gemini-helper:progress', name, state, text }, location.origin);
+});
 
 window.addEventListener('message', async (e) => {
   if (e.source !== window || e.origin !== location.origin || e.data?.type !== 'gemini-helper:send') return;
