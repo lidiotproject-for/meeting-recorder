@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>회의 녹음</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#d7261e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="회의 녹음">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src blob:; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="stage">
+  <h1>회의 녹음</h1>
+  <p id="timer" role="timer">00:00</p>
+  <div id="meter" aria-hidden="true"><i></i></div>
+  <p id="status" role="status">버튼을 누르면 녹음을 시작합니다</p>
+  <div class="controls">
+    <button id="pause" hidden>일시정지</button>
+    <button id="record" aria-label="녹음 시작"><i></i></button>
+    <button id="dim" hidden>화면 어둡게</button>
+  </div>
+</header>
+
+<main>
+  <section id="install" hidden>
+    <h2>휴대폰에 설치하기</h2>
+    <p id="install-text"></p>
+    <button id="install-button" class="primary" hidden>앱 설치</button>
+  </section>
+  <section>
+    <h2>녹음 목록</h2>
+    <p id="empty">아직 녹음이 없습니다.</p>
+    <ul id="list"></ul>
+    <p class="note">녹음은 이 휴대폰에만 저장되고, 직접 공유할 때만 제미나이로 전달됩니다.</p>
+  </section>
+</main>
+
+<dialog id="detail" aria-labelledby="title-label">
+  <div class="bar"><button id="close">닫기</button><button id="delete" class="danger">삭제</button></div>
+  <label id="title-label" for="title">회의 이름</label>
+  <input id="title" maxlength="80" autocomplete="off">
+  <p id="meta"></p>
+  <audio id="player" controls preload="metadata"></audio>
+
+  <h2>제미나이로 회의록 만들기</h2>
+  <ol>
+    <li>아래 버튼을 누르고 공유 창에서 <b>Gemini</b>를 고릅니다.</li>
+    <li>입력창을 길게 눌러 <b>붙여넣기</b> 후 전송합니다. 요청 문구는 자동으로 복사됩니다.</li>
+  </ol>
+  <button id="share" class="primary">제미나이로 보내기</button>
+  <p id="message" role="status"></p>
+  <details id="manual">
+    <summary>공유 창에 Gemini가 없나요?</summary>
+    <p>① 녹음을 파일로 저장하고 ② 문구를 복사한 뒤 ③ 제미나이를 열어 <b>+ → 파일</b>에서 저장한 녹음을 올리세요.</p>
+    <div class="row"><button id="download">① 파일 저장</button><button id="copy">② 문구 복사</button><a href="https://gemini.google.com/app" target="_blank" rel="noopener">③ 제미나이 열기</a></div>
+  </details>
+
+  <h2><label for="minutes">회의록 보관</label></h2>
+  <textarea id="minutes" rows="8" placeholder="제미나이가 만든 회의록을 복사해 여기에 붙여넣으면 녹음과 함께 저장됩니다."></textarea>
+  <button id="share-minutes">회의록 공유</button>
+</dialog>
+
+<dialog id="confirm" aria-labelledby="confirm-text">
+  <p id="confirm-text">이 녹음과 회의록을 삭제할까요? 되돌릴 수 없습니다.</p>
+  <div class="row"><button id="confirm-no">취소</button><button id="confirm-yes" class="danger">삭제</button></div>
+</dialog>
+
+<button id="blackout" hidden><span id="blackout-time"></span><span>녹음 중 · 화면을 누르면 돌아갑니다</span></button>
+<script type="module" src="app.js"></script>
+</body>
+</html>
