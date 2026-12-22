@@ -12,12 +12,13 @@ const upstream = process.env.HTTPS_PROXY ? `PROXY ${new URL(process.env.HTTPS_PR
 const pac = `function FindProxyForURL(u, h) { return h === 'gemini.google.com' ? 'PROXY 127.0.0.1:9' : '${upstream}'; }`;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
 
+// 진짜 제미나이처럼 파일을 받으면 입력창 요소가 새것으로 바뀐다.
 // way: 화면이 파일을 받는 방법. 'none'이면 어떤 방법도 듣지 않는다.
 const fakeGemini = (way) => `<!doctype html><meta charset=utf-8><body><div id=log></div>
 <input-container><input type=file accept='image/*' hidden><input type=file id=f accept='.txt,.mp3' hidden><div id=chips></div><rich-textarea><div class=ql-editor contenteditable=true role=textbox style="min-height:40px"></div></rich-textarea>
 <button class=send-button aria-label="메시지 보내기" aria-disabled=true>send</button></input-container><script>
-window.got={files:[],sends:0};const ed=document.querySelector('.ql-editor'),b=document.querySelector('.send-button');let up=false;
-const add=async(f)=>{if(!f)return;const chip=document.createElement('div');chip.className='x';chip.title=f.name;chip.textContent='file';const s=document.createElement('div');s.setAttribute('role','progressbar');s.textContent='...';chip.append(s);chips.append(chip);
+window.got={files:[],sends:0};let ed=document.querySelector('.ql-editor'),b=document.querySelector('.send-button');let up=false;
+const add=async(f)=>{if(!f)return;const n=ed.cloneNode(false);ed.replaceWith(n);ed=n;ed.addEventListener('input',ref);const chip=document.createElement('div');chip.className='x';chip.title=f.name;chip.textContent='file';const s=document.createElement('div');s.setAttribute('role','progressbar');s.textContent='...';chip.append(s);chips.append(chip);
 const bytes=new Uint8Array(await f.arrayBuffer());got.files.push({name:f.name,type:f.type,size:f.size,head:bytes[0]});setTimeout(()=>{s.remove();up=true;ref()},1500)};
 const ref=()=>b.setAttribute('aria-disabled',String(!(up&&ed.innerText.trim())));ed.addEventListener('input',ref);
 document.querySelector('#f').onchange=e=>{if('${way}'==='input')add(e.target.files[0])};ed.addEventListener('paste',e=>{e.preventDefault();if('${way}'==='paste')add(e.clipboardData.files[0])});

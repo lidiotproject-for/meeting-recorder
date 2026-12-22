@@ -52,17 +52,23 @@ async function loadFile(job) {
   return file;
 }
 
-const areaOf = (editor) => editor.closest(SELECTORS.inputArea) ?? editor.parentElement.parentElement ?? document.body;
+// 제미나이는 준비되거나 파일을 받을 때 입력창을 새 요소로 바꾸므로, 쓸 때마다 다시 찾는다
+const currentEditor = () => find(SELECTORS.editor);
+const inputArea = () => {
+  const editor = currentEditor();
+  return editor?.closest(SELECTORS.inputArea) ?? editor?.parentElement?.parentElement ?? document.body;
+};
 
-function attached(editor, name) {
+function attached(name) {
   const stem = name.replace(/\.mp3$/, '');
-  const area = areaOf(editor);
+  const area = inputArea();
+  const editor = currentEditor();
   if (find(SELECTORS.attachment, area)) return true;
-  return [...area.querySelectorAll('*')].some((el) => !editor.contains(el) && visible(el) &&
+  return [...area.querySelectorAll('*')].some((el) => !editor?.contains(el) && visible(el) &&
     [el.title, el.getAttribute('aria-label'), el.childElementCount ? '' : el.textContent].some((t) => t?.includes(stem)));
 }
 
-async function attach(editor, file) {
+async function attach(file) {
   const data = () => { const d = new DataTransfer(); d.items.add(file); return d; };
   const ways = [
     () => {
@@ -72,34 +78,40 @@ async function attach(editor, file) {
       input.files = data().files;
       input.dispatchEvent(new Event('change', { bubbles: true }));
     },
-    () => editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data(), bubbles: true, cancelable: true })),
-    () => ['dragenter', 'dragover', 'drop'].forEach((type) => editor.dispatchEvent(new DragEvent(type, { dataTransfer: data(), bubbles: true, cancelable: true }))),
+    (editor) => editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data(), bubbles: true, cancelable: true })),
+    (editor) => ['dragenter', 'dragover', 'drop'].forEach((type) => editor.dispatchEvent(new DragEvent(type, { dataTransfer: data(), bubbles: true, cancelable: true }))),
   ];
   for (const way of ways) {
+    const editor = await until(currentEditor, 5000);
+    if (!editor) return false;
     editor.focus();
-    way();
-    if (await until(() => attached(editor, file.name), 5000)) return true;
+    way(editor);
+    if (await until(() => attached(file.name), 5000)) return true;
   }
   return false;
 }
 
-function typePrompt(editor, prompt) {
+async function typePrompt(prompt) {
+  const editor = await until(currentEditor, 5000);
+  if (!editor) return false;
   editor.focus();
   document.execCommand('insertText', false, prompt);
   // 제미나이가 "1." 같은 번호를 목록으로 바꾸므로 글자가 똑같지는 않다
   const squash = (t) => t.replace(/\s+/g, '');
-  const typed = squash(editor.innerText);
-  return typed.includes(squash(prompt).slice(0, 40)) && typed.length > squash(prompt).length * 0.8;
+  return until(() => {
+    const typed = squash(currentEditor()?.innerText ?? '');
+    return typed.includes(squash(prompt).slice(0, 40)) && typed.length > squash(prompt).length * 0.8;
+  }, 5000);
 }
 
 const usable = (b) => b && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
-async function waitToSend(editor) {
+async function waitToSend() {
   let calm = 0;
   // 파일이 다 올라가고 전송 버튼이 2초 동안 그대로 켜져 있을 때만 보낸다
   return until(() => {
     if (find(SELECTORS.failed)) return 'failed';
     const button = find(SELECTORS.send);
-    calm = usable(button) && !find(SELECTORS.busy, areaOf(editor)) ? calm + 1 : 0;
+    calm = usable(button) && !find(SELECTORS.busy, inputArea()) ? calm + 1 : 0;
     return calm > 6 ? button : null;
   }, 15 * MINUTE);
 }
@@ -112,17 +124,16 @@ const pdfButton = () => {
 
 async function work(job) {
   tell('녹음을 제미나이에 올리는 중입니다. 이 창을 그대로 두세요');
-  const editor = await until(() => find(SELECTORS.editor), 5 * MINUTE);
-  if (!editor) throw new Error('제미나이 입력창을 찾지 못했습니다. 로그인되어 있는지 확인해 주세요');
+  if (!(await until(currentEditor, 5 * MINUTE))) throw new Error('제미나이 입력창을 찾지 못했습니다. 로그인되어 있는지 확인해 주세요');
   const file = await loadFile(job);
   await sleep(1500); // 화면이 다 준비되기 전에 넣은 파일은 버려질 수 있다
-  if (!(await attach(editor, file))) {
-    typePrompt(editor, job.prompt);
+  if (!(await attach(file))) {
+    await typePrompt(job.prompt);
     throw new Error('파일을 자동으로 올리지 못했습니다. 다운로드 폴더의 파일을 직접 올리고 전송해 주세요');
   }
-  if (!typePrompt(editor, job.prompt)) throw new Error('요청 문구를 넣지 못했습니다. Ctrl+V로 붙여넣고 전송해 주세요');
+  if (!(await typePrompt(job.prompt))) throw new Error('요청 문구를 넣지 못했습니다. Ctrl+V로 붙여넣고 전송해 주세요');
   tell('파일이 다 올라가면 자동으로 전송합니다');
-  const button = await waitToSend(editor);
+  const button = await waitToSend();
   if (button === 'failed') throw new Error('제미나이가 파일을 받지 않았습니다. 로그인되어 있는지 확인하고 파일을 직접 올려 주세요');
   if (!button) throw new Error('파일이 다 올라가면 전송 버튼을 눌러 주세요');
   await ask({ type: 'finish' }); // 새로고침해도 두 번 보내지 않도록 먼저 지운다

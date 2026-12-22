@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "회의 녹음 도우미",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "회의 녹음 앱에서 끝낸 녹음을 로그인된 제미나이에 자동으로 올리고 요약을 요청합니다.",
   "minimum_chrome_version": "116",
   "icons": { "192": "icon.png" },
