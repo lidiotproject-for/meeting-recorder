@@ -1,8 +1,9 @@
 // 인터넷이 없어도 녹음할 수 있게 앱 파일을 보관한다. 연결되어 있으면 항상 최신 파일을 쓴다.
-const CACHE = 'meeting-recorder-v2';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'lib.js', 'db.js', 'recorder.js', 'pcm-worklet.js', 'encoder-worker.js',
-  'resampler.js', 'vendor/lame.min.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png',
-  'fonts/Pretendard-Medium.subset.woff2', 'fonts/Pretendard-SemiBold.subset.woff2'];
+const CACHE = 'meeting-recorder-v3';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'lib.js', 'db.js', 'recorder.js', 'gemini.js', 'pdf.js', 'pcm-worklet.js', 'encoder-worker.js',
+  'resampler.js', 'vendor/lame.min.js', 'vendor/pdf-lib.esm.min.js', 'vendor/fontkit.umd.min.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png',
+  'fonts/Pretendard-Medium.subset.woff2', 'fonts/Pretendard-SemiBold.subset.woff2',
+  'fonts/MinutesSans-Medium.ttf', 'fonts/MinutesSans-SemiBold.ttf'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil((async () => {

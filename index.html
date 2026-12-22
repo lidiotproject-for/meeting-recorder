@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="회의 녹음">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src blob:; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; img-src 'self' data:; object-src 'none'; base-uri 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -16,13 +16,15 @@
 <body>
 <header id="stage">
   <h1>회의 녹음</h1>
-  <p id="timer" role="timer">00:00</p>
-  <div id="meter" aria-hidden="true"><i></i></div>
-  <p id="status" role="status">버튼을 누르면 녹음을 시작합니다</p>
-  <div class="controls">
-    <button id="pause" hidden>일시정지</button>
-    <button id="record" aria-label="녹음 시작"><i></i></button>
-    <button id="dim" hidden>화면 어둡게</button>
+  <div id="recorder" hidden>
+    <p id="timer" role="timer">00:00</p>
+    <div id="meter" aria-hidden="true"><i></i></div>
+    <p id="status" role="status">버튼을 누르면 녹음을 시작합니다</p>
+    <div class="controls">
+      <button id="resume" hidden>계속 녹음</button>
+      <button id="record" aria-label="녹음 시작"><i></i></button>
+      <button id="dim" hidden>화면 어둡게</button>
+    </div>
   </div>
 </header>
 
@@ -32,43 +34,31 @@
     <p id="install-text"></p>
     <button id="install-button" class="primary" hidden>앱 설치</button>
   </section>
-  <section>
-    <h2>녹음 목록</h2>
-    <p id="empty">아직 녹음이 없습니다.</p>
-    <ul id="list"></ul>
-    <p class="note">녹음은 이 휴대폰에만 저장되고, 직접 공유할 때만 제미나이로 전달됩니다.</p>
+
+  <section id="connect" hidden>
+    <h2>제미나이 연결 (처음 한 번)</h2>
+    <ol>
+      <li>아래 버튼을 눌러 구글 계정으로 로그인합니다.</li>
+      <li><b>API 키 만들기</b>(Create API key)를 누르고 키를 복사합니다.</li>
+      <li>이 화면으로 돌아와 붙여넣고 <b>연결</b>을 누릅니다.</li>
+    </ol>
+    <a class="button" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">구글 로그인하고 키 받기</a>
+    <form id="key-form">
+      <label for="key">연결 키</label>
+      <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="여기에 붙여넣기" required>
+      <button class="primary" id="key-save">연결</button>
+      <p id="key-message" role="status"></p>
+    </form>
+    <p class="note">키는 이 휴대폰에만 저장되고 구글에만 보냅니다. 무료 등급에서는 회의 내용이 구글의 서비스 개선에 쓰일 수 있으니, 민감한 회의에는 유료 등급을 쓰세요.</p>
   </section>
+
+  <section id="results">
+    <h2>회의록</h2>
+    <p id="empty">녹음을 끝내면 회의록 PDF가 여기에 생깁니다.</p>
+    <ul id="list"></ul>
+  </section>
+  <p class="note" id="foot" hidden>녹음은 회의록을 만들 때 구글 제미나이로 전송됩니다. 녹음 원본은 PDF가 만들어지고 30일 뒤 이 휴대폰에서 지워지고, PDF는 계속 남습니다. <button id="change-key" class="link">연결 키 바꾸기</button></p>
 </main>
-
-<dialog id="detail" aria-labelledby="title-label">
-  <div class="bar"><button id="close">닫기</button><button id="delete" class="danger">삭제</button></div>
-  <label id="title-label" for="title">회의 이름</label>
-  <input id="title" maxlength="80" autocomplete="off">
-  <p id="meta"></p>
-  <audio id="player" controls preload="metadata"></audio>
-
-  <h2>제미나이로 회의록 만들기</h2>
-  <ol>
-    <li>아래 버튼을 누르고 공유 창에서 <b>Gemini</b>를 고릅니다.</li>
-    <li>입력창을 길게 눌러 <b>붙여넣기</b> 후 전송합니다. 요청 문구는 자동으로 복사됩니다.</li>
-  </ol>
-  <button id="share" class="primary">제미나이로 보내기</button>
-  <p id="message" role="status"></p>
-  <details id="manual">
-    <summary>공유 창에 Gemini가 없나요?</summary>
-    <p>① 녹음을 파일로 저장하고 ② 문구를 복사한 뒤 ③ 제미나이를 열어 <b>+ → 파일</b>에서 저장한 녹음을 올리세요.</p>
-    <div class="row"><button id="download">① 파일 저장</button><button id="copy">② 문구 복사</button><a href="https://gemini.google.com/app" target="_blank" rel="noopener">③ 제미나이 열기</a></div>
-  </details>
-
-  <h2><label for="minutes">회의록 보관</label></h2>
-  <textarea id="minutes" rows="8" placeholder="제미나이가 만든 회의록을 복사해 여기에 붙여넣으면 녹음과 함께 저장됩니다."></textarea>
-  <button id="share-minutes">회의록 공유</button>
-</dialog>
-
-<dialog id="confirm" aria-labelledby="confirm-text">
-  <p id="confirm-text">이 녹음과 회의록을 삭제할까요? 되돌릴 수 없습니다.</p>
-  <div class="row"><button id="confirm-no">취소</button><button id="confirm-yes" class="danger">삭제</button></div>
-</dialog>
 
 <button id="blackout" hidden><span id="blackout-time"></span><span>녹음 중 · 화면을 누르면 돌아갑니다</span></button>
 <script type="module" src="app.js"></script>

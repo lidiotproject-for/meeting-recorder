@@ -44,13 +44,24 @@ export async function loadAudio(id) {
   return new Blob(rows.map((r) => r.data), { type: 'audio/mpeg' });
 }
 
+function clearChunks(tx, id) {
+  tx.objectStore('chunks').index('meetingId').openCursor(IDBKeyRange.only(id)).onsuccess = (e) => {
+    const cursor = e.target.result;
+    if (!cursor) return;
+    cursor.delete();
+    cursor.continue();
+  };
+}
+
 export const deleteMeeting = (id) =>
   run(['meetings', 'chunks'], 'readwrite', (tx) => {
     tx.objectStore('meetings').delete(id);
-    tx.objectStore('chunks').index('meetingId').openCursor(IDBKeyRange.only(id)).onsuccess = (e) => {
-      const cursor = e.target.result;
-      if (!cursor) return;
-      cursor.delete();
-      cursor.continue();
-    };
+    clearChunks(tx, id);
+  });
+
+// PDF는 남기고 녹음 원본만 지운다
+export const dropAudio = (meeting) =>
+  run(['meetings', 'chunks'], 'readwrite', (tx) => {
+    tx.objectStore('meetings').put({ ...meeting, audioDropped: true });
+    clearChunks(tx, meeting.id);
   });
